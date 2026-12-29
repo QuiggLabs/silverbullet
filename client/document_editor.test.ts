@@ -15,7 +15,11 @@ test("updateTheme sends the scheme, the theme page and the theme's CSS", () => {
   const editor = new IFrameDocumentEditor(document.body, client, () => {});
   editor.iframe = document.createElement("iframe");
   document.body.append(editor.iframe);
-  const post = vi.spyOn(editor.iframe.contentWindow!, "postMessage");
+  const post = vi.fn();
+  Object.defineProperty(editor.iframe, "contentWindow", {
+    configurable: true,
+    value: { postMessage: post },
+  });
 
   editor.updateTheme();
 

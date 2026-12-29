@@ -19,6 +19,29 @@ const client = {
   },
 } as any;
 
+// Happy DOM 21 disables iframe loading by default.
+// Supply only the frame interfaces used by these lifecycle tests.
+function loadTestIframe(iframe: HTMLIFrameElement) {
+  document.body.append(iframe);
+  const postMessage = vi.fn();
+  const write = vi.fn();
+
+  Object.defineProperties(iframe, {
+    contentWindow: {
+      configurable: true,
+      value: { postMessage },
+    },
+    contentDocument: {
+      configurable: true,
+      value: { write },
+    },
+  });
+
+  iframe.onload?.(new Event("load"));
+  expect(write).toHaveBeenCalledTimes(1);
+  return postMessage;
+}
+
 afterEach(() => {
   vi.restoreAllMocks();
   document.body.replaceChildren();
@@ -36,8 +59,7 @@ test("disposing a loaded sandbox removes its message listener", async () => {
   const add = vi.spyOn(globalThis, "addEventListener");
   const remove = vi.spyOn(globalThis, "removeEventListener");
   const { iframe, dispose } = createWidgetSandboxIFrame(client, null, null);
-  document.body.append(iframe);
-  iframe.onload?.(new Event("load"));
+  loadTestIframe(iframe);
   await vi.waitFor(() =>
     expect(add.mock.calls.some(([type]) => type === "message")).toBe(true),
   );
@@ -50,18 +72,16 @@ test("a sandbox disposed before its iframe loads never listens for messages", as
   const add = vi.spyOn(globalThis, "addEventListener");
   const { iframe, dispose } = createWidgetSandboxIFrame(client, null, null);
   dispose();
-  document.body.append(iframe);
-  iframe.onload?.(new Event("load"));
+  loadTestIframe(iframe);
   await frame();
   expect(add.mock.calls.some(([type]) => type === "message")).toBe(false);
 });
 
 test("a loaded widget is sent the theme's CSS on each switch, until disposed", async () => {
   const { iframe, dispose } = createWidgetSandboxIFrame(client, null, null);
-  document.body.append(iframe);
-  iframe.onload?.(new Event("load"));
+  const post = loadTestIframe(iframe);
   await vi.waitFor(() => expect(themeListeners.size).toBe(1));
-  const post = vi.spyOn(iframe.contentWindow!, "postMessage");
+  post.mockClear();
   for (const fn of themeListeners) fn();
   expect(post).toHaveBeenCalledWith({
     type: "theme",
